@@ -1,0 +1,672 @@
+import discord
+import random
+import asyncio
+from discord.ext import commands
+import aiohttp
+
+client = commands.Bot(command_prefix=commands.when_mentioned_or("!"), self_bot=True)
+
+
+speed = 0.000000000000000000000000000000000000000000000000000101010011001010101001010101000110010010101001010101001101001010100101010010101000101010010101000
+base_speed = 0.000000000000000000000000000000000000000000000000000101010011001010101001010101000110010010101001010101001101001010100101010010101000101010010101000
+sending_speed = 0.00000000000000000000000000000000000000000000000000101010011001010101001010101000110010010101001010101001101001010100101010010101000101010010101000
+stop_cooldown = 0
+
+keep_going = False
+is_rated = False
+reacting = False
+custom_emoji = False
+send = None
+channel_cache = {}
+
+continuous_send = False
+ratelimited = False
+mimicking = False
+responding = False
+target_user = None
+mocking = False
+target_user = None
+mimicing_self = False
+sentences = True
+sentences_replying = True
+autoreplying = False
+afk_mode = False
+
+afk_response = ""
+send = ""
+target_user = ""
+message_option_2 = ""
+send_messages = False
+activity_name = ""
+ar = ""
+mock = ""
+respond = ""
+current_sentence = ""
+
+word_file_path = 'words.txt'
+rate_file_path = 'rated.txt'
+spam_messages_file = 'spam_messages.txt'
+rated_filep_path = 'rated.txt'
+words_file_path = 'words.txt'
+
+tokens = ["TOKEN"]
+
+async def purge_messages(channels):
+    try:
+        for channel in channels:
+            async for message in channel.history(limit=100):
+                if message.author == client.user:
+                    try:
+                        await message.delete()
+                        await asyncio.sleep(0.01)
+                    except discord.errors.Forbidden:
+                        print(f"cant find message in {channel.name}")
+    except discord.errors.Forbidden:
+        print(f"cant catch message")
+    except discord.errors.NotFound:
+        print(f"channel not found.")
+
+
+async def change_server_name(guild):
+    try:
+        await guild.edit(name="NUKED BY SMOOTH RETARD")
+    except discord.Forbidden:
+        print("Bot does not have permissions to change server name.")
+    except Exception as e:
+        print(f"Failed to change server name: {e}")
+
+async def delete_roles(guild):
+    roles = guild.roles
+    for role in roles:
+        try:
+            await role.delete()
+        except discord.Forbidden:
+            await guild.system_channel.send("I do not have permission to delete roles.")
+            return
+        except Exception as e:
+            print(f"Failed to delete role: {role.name}, error: {e}")
+    await guild.system_channel.send("All roles deleted.")
+
+async def create_channels(guild):
+    for _ in range(30):
+        channel = await guild.create_text_channel('spam-channel')
+        for _ in range(5):
+            webhook = await create_webhook(channel)
+            if webhook is not None:
+                await spam_webhook(webhook)
+            else:
+                await asyncio.sleep(60)  # 60
+
+async def create_webhook(channel):
+    try:
+        webhook = await channel.create_webhook(name='SpamWebhook')
+        return webhook
+    except discord.Forbidden:
+        print("Bot does not have permissions to create webhooks.")
+    except discord.HTTPException as e:
+        if e.status == 429:  
+            retry_after = e.retry_after
+            print(f"Rate limited, waiting for {retry_after} seconds...")
+            await asyncio.sleep(retry_after)
+            return await create_webhook(channel)
+        else:
+            print(f"HTTP error: {e}")
+    return None
+
+async def spam_webhook(webhook):
+    for _ in range(5):
+        await webhook.send('@everyone')
+
+async def send_messages(channel, messages):
+    for msg in messages:
+        await channel.send(msg)
+        await asyncio.sleep(0.000000000000000000000000000000000000000000000000000101010011001010101001010101000110010010101001010101001101001010100101010010101000101010010101000)
+
+
+async def read_words_file():
+    with open(words_file_path, 'r') as words_file:
+        return words_file.read().splitlines()
+
+async def read_words_file_async():
+    loop = asyncio.get_running_loop()
+    with open(words_file_path, 'r') as words_file:
+        return await loop.run_in_executor(None, words_file.read().splitlines)
+
+async def send_message_to_discord(session, message, channel_id, token):
+    global ratelimited
+    if ratelimited:
+        return
+    channel_url = f"https://discord.com/api/v9/channels/{channel_id}/messages"
+    payload = {"content": message}
+    headers = {"Authorization": token}
+    async with session.post(channel_url, json=payload, headers=headers) as response:
+        response_status = response.status
+        response_json = await response.json()
+        if response_status == 429:  # Rate limited
+            ratelimited = True
+        else:
+            global continuous_send
+            continuous_send = False
+
+async def send_messages_concurrently(channel_id, tokens):
+    global continuous_send, ratelimited
+    async with aiohttp.ClientSession() as session:
+        while continuous_send:
+            messages = await read_words_file_async()
+
+            num_shuffled = min(5, len(messages))
+            random.shuffle(messages[:num_shuffled])
+            tasks = [send_message_to_discord(session, message, channel_id, random.choice(tokens)) for message in messages]
+            await asyncio.gather(*tasks)
+
+def start_sending(channel_id):
+    global continuous_send, ratelimited
+    continuous_send = True
+    ratelimited = False
+    asyncio.create_task(send_messages_concurrently(channel_id, tokens))
+
+async def on_reaction_add(reaction, user):
+    if user == client.user:  # Ignore reactions by the bot itself
+        return
+
+    if str(reaction.emoji) == '✅':  # Check for the tick emoji reaction
+        channel_id = reaction.message.channel.id
+        if channel_id not in channel_cache:
+            channel_cache[channel_id] = client.get_channel(channel_id)
+        channel = channel_cache[channel_id]
+        await send_message_to_discord(channel, "UR MY BITCH AND U SUCK LFAMO", channel_id, random.choice(tokens))
+
+def stop_sending():
+    global continuous_send
+    continuous_send = False
+
+@client.event
+async def on_ready():
+    print(f'bot connected as {client.user.name}')
+    await client.change_presence(activity=discord.Game(name="ILL FUCKING SLAUGHTER YOU BITCH YOU FUCKING LOSER COME DIE TO ME LOL"))
+
+async def update_channel_name(channel):
+    global toggle_groupchat, groupchat_name, number
+
+    while toggle_groupchat:
+        await channel.edit(name=f'{groupchat_name} {number}')
+        number += 1
+        if not toggle_groupchat:
+            break
+        await asyncio.sleep(0.0010101000000000000000000001010010010100101010101010010101010101000000010010010101010010010010100100101001010100101010100101010101001010010100101001001001010010100010)
+        
+@client.event
+async def on_message(message):
+    global toggle_groupchat, groupchat_name, number
+    global responding, send, target_user, respond, send_messages, message_option_2, keep_going, sending_speed, is_rated, sentences, reacting, custom_emoji
+    global mocking, mimicing_self, stop_cooldown, mimicking, responding, activity_name, mock, ar, current_sentence, respond, sentences_replying, autoreplying, sniped_messages, afk_mode, afk_response
+        
+    # HELP 
+    if message.content.lower() == 'help' and message.author.id == 1250429319239565375:
+        await message.delete()
+        await message.channel.send('''
+```ansi
+[2;37m[2;36m[ riot ][0m[2;37m updated by riot[0m[2;36m[0m
+[2;37m[2;36m<[0m[2;37mrequired[2;36m> [[0m[2;37moptional[2;36m][0m[2;37m[0m[2;36m[0m
+
+[2;37mhelp |[0m [2;36mhelp panel[0m
+[2;37msearch [[2;36mcategory[0m[2;37m] |[0m [2;35m[2;36mhelp with categorys [0m[2;35m[0m
+[2;37madvancedsearch [[2;36mcommand[0m[2;37m] |[0m [2;36mhelp with commands[0m
+[2;36msearch category = category cmds[0m
+[2;37m————————————————[0m
+
+[2;37mchat packing |[0m [2;36mchat packing category[0m
+[2;37mrich presence |[0m [2;36mrich presence category[0m
+[2;37mfun commands |[0m [2;36mfun stuff category[0m
+[2;35m[2;36mjoin gg/fnnTwKK34m[0m[2;35m [2;36mfor selfbot requests (dm 8913 riot)[0m[2;35m[0m
+``` 
+''')
+    if message.content.lower() == 'search chat packing' and message.author.id == 1250429319239565375:
+        await message.delete()
+        await message.channel.send('''
+```ansi
+[2;36mmock
+self mimic
+auto pressure
+mimic
+auto paste
+gc changer
+instant auto pressure
+[0m
+[2;37mfor all these commands above, there is[0m [2;31m[2;36mmessage content[0m[2;31m[0m
+[2;37mfor example:[0m
+[2;36mmock will be v1 @ping the person fuck u bitch[0m
+[2;37mor
+[0m[2;36mautoresponder will be 5 @ping the person die nigga u suck[0m
+[2;36m"die nigga u suck" or "fuck you bitch" is message content[0m
+```
+''')
+    if message.content.lower() == 'search rich presence' and message.author.id == 1250429319239565375:
+        await message.delete()
+        await message.channel.send('''
+```ansi
+[2;36mstream
+play
+watch
+listen[0m
+```
+''')
+    if message.content.lower() == 'search fun commands' and message.author.id == 1250429319239565375:
+        await message.delete()
+        await message.channel.send('''
+```ansi
+[2;36mauto react
+pfp
+purge
+afk
+nuke[0m
+```
+''')
+
+    # COMMANDS HELP
+    if message.content.lower() == 'advancedsearch mock' and message.author.id == 1250429319239565375:
+        await message.delete()
+        await message.channel.send('''
+```ansi
+[2;37mmock command:[0m
+[2;36mv1 to start 
+quit to stop 
+(ping the person after v1 that u wanna mock and there is message content after the ping so v1 @ {message content})[0m
+```
+''')
+    if message.content.lower() == 'advancedsearch self mimic' and message.author.id == 1250429319239565375:
+        await message.delete()
+        await message.channel.send('''
+```ansi
+[2;36m[2;37mself mimic command:[0m[2;36m[0m
+[2;36m111 to start
+122 to stop[0m
+```
+''')
+    if message.content.lower() == 'advancedsearch auto pressure' and message.author.id == 1250429319239565375:
+        await message.delete()
+        await message.channel.send('''
+```ansi
+[2;37mauto pressure command: 
+[0m[2;36mAA to start
+v to stop[0m
+```
+''')
+    if message.content.lower() == 'advancedsearch mimic' and message.author.id == 1250429319239565375:
+        await message.delete()
+        await message.channel.send('''
+```ansi
+[2;37mmimic command: [0m
+[2;36mA*A to start
+V to stop
+(ping the person after A to mimic them)[0m
+```
+''')
+    if message.content.lower() == 'advancedsearch auto paste' and message.author.id == 1250429319239565375:
+        await message.delete()
+        await message.channel.send('''
+```ansi
+[2;37mauto paste command:[0m
+[2;36mAP to start 
+ok to stop
+(AP {message content} is what ur gonna spam)[0m
+```
+''')
+    if message.content.lower() == 'advancedsearch gc changer' and message.author.id == 1250429319239565375:
+        await message.delete()
+        await message.channel.send('''
+```ansi
+[2;37mgc changer command: [0m
+[2;36mgc to start
+stop to stop
+(after gc there is message content so gc {message content}[0m
+```
+''')
+    if message.content.lower() == 'advancedsearch auto responder' and message.author.id == 1250429319239565375:
+        await message.delete()
+        await message.channel.send('''
+```ansi
+[2;37mauto responder command:[0m
+[2;36m5 to start
+$ to stop 
+(ping the person after 5 to autorespond to them and also there is message content after 5 @ {message content})[0m
+```
+''')
+    if message.content.lower() == 'advancedsearch auto react' and message.author.id == 1250429319239565375:
+        await message.delete()
+        await message.channel.send('''
+```ansi
+[2;37mauto react command:[0m
+[2;36m,react on = turn on the autoreact
+,react off = turn off the autoreact
+,emoji = select emoji to react (,emoji {emoji})[0m
+```
+''')
+    if message.content.lower() == 'advancedsearch purge' and message.author.id == 1250429319239565375:
+        await message.delete()
+        await message.channel.send('''
+```ansi
+[2;37mpurge command:[0m
+[2;36mjust simply say purge[0m
+```
+''')
+    if message.content.lower() == 'advancedsearch pfp' and message.author.id == 1250429319239565375:
+        await message.delete()
+        await message.channel.send('''
+```ansi
+[2;37mpfp command:[0m
+[2;36msay pfp @ping the person[0m
+```
+''')
+    if message.content.lower() == 'advancedsearch stream' and message.author.id == 1250429319239565375:
+        await message.delete()
+        await message.channel.send('''
+```ansi
+[2;37mstream command:[0m
+[2;36m!stream {message content}
+(so it would be !stream hey to stream hey)[0m
+```
+''')
+    if message.content.lower() == 'advancedsearch play' and message.author.id == 1250429319239565375:
+        await message.delete()
+        await message.channel.send('''
+```ansi
+[2;37mplay command:[0m
+[2;36m!play {message content}
+(so it would be !play hey to play hey)[0m
+```
+''')
+    if message.content.lower() == 'advancedsearch watch' and message.author.id == 1250429319239565375:
+        await message.delete()
+        await message.channel.send('''
+```ansi
+[2;37mwatch command:[0m
+[2;36m!watch {message content}
+(so it would be !watch hey to watch hey)[0m
+```
+''')
+    if message.content.lower() == 'advancedsearch listen' and message.author.id == 1250429319239565375:
+        await message.delete()
+        await message.channel.send('''
+```ansi
+[2;37mlisten command:[0m
+[2;36m!listen {message content}
+(so it would be !listen hey to listen hey)[0m
+```
+''')
+    if message.content.lower() == 'advancedsearch instant auto pressure' and message.author.id == 1250429319239565375:
+        await message.delete()
+        await message.channel.send('''
+```ansi
+[2;37minstant auto pressure command:[0m
+[2;36mLMFAO[0m [2;37mto use it
+[0m[2;37mthere is no stop it just instantly sends messages and stops after its done[0m
+```
+''')
+    if message.content.lower() == 'advancedsearch nuke' and message.author.id == 1250429319239565375:
+        await message.delete()
+        await message.channel.send('''
+```ansi
+[2;37mnuke command:
+[2;36mjust say !nuke in servers u have perms in[0m[2;37m[0m
+```
+''')
+
+    # MOCK
+    if message.content.startswith('v1') and len(message.mentions) > 0:
+        await message.delete()
+        target_user = message.mentions[0].id
+        mocking = True
+        mock_mock = message.content[2:]
+        mock = f"{respond}{mock_mock}"
+        print(f"started mocking")
+
+    elif message.content == 'quit' and mocking:
+        await message.delete()
+        mocking = False
+        print(f"stopped")
+
+    elif mocking and message.author.id == int(target_user):
+        response_content = message.content
+        await message.channel.send(f'"{response_content}" {mock}')
+        await message.add_reaction("🤓")
+        await asyncio.sleep(speed)
+    
+    # CUSTOM RPC'S
+    if message.content.lower().startswith('!stream'):
+        await message.delete()
+        parts = message.content.split(' ', 1)
+        activity = parts[1]
+        await client.change_presence(activity=discord.Streaming(name=activity, url='https://www.twitch.tv/pokelawls'))
+        await message.channel.send(f'Streaming activity changed to **{activity}**')
+      
+    elif message.content.lower().startswith('!watch'):
+        await message.delete()
+        activity = message.content[7:]
+        await client.change_presence(activity=discord.Activity(type=discord.ActivityType.watching, name=activity))
+        await message.channel.send(f'Watching activity changed to **{activity}**')
+
+    elif message.content.lower().startswith('!listen'):
+        await message.delete()
+        activity = message.content[8:]
+        await client.change_presence(activity=discord.Activity(type=discord.ActivityType.listening, name=activity))
+        await message.channel.send(f'Listenining activity changed to **{activity}**')
+    
+    elif message.content.startswith('!play'):
+        await message.delete()
+        activity = message.content[6:]
+        await client.change_presence(activity=discord.Game(name=activity))
+        await message.channel.send(f"Playing activity changed to: **{activity}**")
+
+    # PURGE
+    if message.content.lower() == "purge" and message.author.id == client.user.id:
+        await purge_messages([message.channel])
+    
+    # SELF MIMIC
+    if message.content.lower().startswith('111') and message.author.id == client.user.id:
+        await message.delete()
+        mimicing_self = True
+        print(f"mimicing {client.user.name}")
+
+    elif message.content.lower().startswith('122') and message.author.id == client.user.id and mimicing_self:
+        await message.delete()
+        if stop_cooldown <= 0:
+            mimicing_self = False
+            print(f"stopped mimicing {client.user.name}")
+            stop_cooldown = 10
+        else:
+            print("on cooldown.")
+        return
+    
+        # MIMIC
+    if message.content.startswith('A*A') and len(message.mentions) > 0:
+        target_user = message.mentions[0].id
+        mimicking = True
+        await message.delete()
+        print(f"started copying mention user")
+
+    elif message.content == 'V' and mimicking:
+        mimicking = False
+        await message.delete()
+        print(f"stopped copying mention user")
+
+    elif mimicking and message.author.id == int(target_user):
+        await message.channel.send(message.content)
+        await asyncio.sleep(0.000000000000000000000000000000000000000000000000000101010011001010101001010101000110010010101001010101001101001010100101010010101000101010010101000)
+    
+    elif mimicing_self and message.author.id == client.user.id:
+        try:
+            await message.channel.send(message.content)
+        except discord.errors.HTTPException as e:
+            if e.status == 429:
+                print("rated")
+                await asyncio.sleep(10000000000000000000000000000000000000000000000000000000000000000)
+                await message.channel.send(message.content)
+            else:
+                print(f"Error: {e}")
+        await asyncio.sleep(speed)
+
+    if not message.content.lower().startswith('.'):
+        stop_cooldown = max(0, stop_cooldown - 1)
+        
+# PFP
+    if message.content.lower().startswith('pfp') and message.author.id == client.user.id:
+        user = message.mentions[0] if message.mentions else message.author
+        avatar_url = user.avatar_url
+        await message.channel.send(f"{user} {avatar_url}")
+
+    # GC CHANGER
+    if message.author.id == client.user.id:
+        if message.content.startswith('gc'):
+            await message.delete()
+            channel_id = message.channel.id
+            groupchat_name = message.content[3:]
+            toggle_groupchat = True
+            number = 1
+            await update_channel_name(message.channel)
+
+        elif message.content == 'stop' and toggle_groupchat:
+            await message.delete()
+            toggle_groupchat = False
+        
+    # AUTO PRESSURE
+    if message.author.id == client.user.id:
+         if message.content == 'AA' and not keep_going:
+            keep_going = True
+            await message.delete()
+            with open(word_file_path, 'r') as word_file:
+                words = word_file.read().splitlines()
+            while keep_going and not is_rated:
+                random_word = random.choice(words)  
+                try:
+                    await message.channel.send(random_word)
+                    print("Word sent: ", random_word)
+                except discord.errors.HTTPException as e:
+                    print(f"Rate limited: {e}")
+                    is_rated = True
+                    try:
+                        with open(rate_file_path, 'r') as rate_file:
+                            fallback_message = rate_file.read()
+                        while is_rated:
+                            for _ in range(8):
+                                try:
+                                    await message.channel.send(fallback_message)
+                                    print("Rate message sent.")
+                                except discord.errors.HTTPException:
+                                    print("Rate limited while sending rate message. Waiting for 12 seconds...")
+                                    await asyncio.sleep(1.00)
+                                await asyncio.sleep(1.00)
+                            is_rated = False
+                    except FileNotFoundError:
+                        print("Rate file not found. Cannot send rate message.")
+
+                await asyncio.sleep(0.000000000000000000000000000000000000000000000000000101010011001010101001010101000110010010101001010101001101001010100101010010101000101010010101000)
+
+    if message.content.lower() == "s" and keep_going:
+         keep_going = False
+         await message.delete()
+         print("stopped sending messages.")
+
+# AUTO RESPOND
+    if message.content.startswith('5') and len(message.mentions) > 0:
+        await message.delete()
+        target_user = message.mentions[0].id
+        responding = True
+        with open('respond.txt', 'r') as file:
+         respond = file.read()
+         ar_ar = message.content[2:]
+        ar = f"{respond}{ar_ar}"
+        print(f"started ar")
+
+    elif message.content == '$' and responding:
+        await message.delete()
+        responding = False
+        print(f"stopped")
+
+    elif responding and message.author.id == int(target_user):
+        await message.channel.send(f'{respond}{ar}')
+        await asyncio.sleep(speed)
+    
+ # AUTO REACT
+    if message.author == client.user:
+        parts = message.content.split()
+        if len(parts) >= 2 and parts[0] == ',react':
+            if parts[1].lower() == 'on':
+                reacting = True
+                print("reactions are now enabled.")
+                await message.add_reaction('👍')
+            elif parts[1].lower() == 'off':
+                reacting = False
+                print(" reactions are now disabled.")
+                await message.add_reaction('👍')
+            else:
+                await message.channel.send("Invalid command usage. Use ,react on or ,react off.")
+        elif len(parts) >= 2 and parts[0] == ',emoji':
+            custom_emoji = parts[1]
+            print(f"Custom emoji set to {custom_emoji}")
+            await message.add_reaction('👍')
+
+    if reacting and message.author == client.user:
+        if custom_emoji is not None:
+            await message.add_reaction(custom_emoji)
+        else:
+            await message.add_reaction('👍') 
+    
+        # INSTANT AUTOTYPER
+    if message.content.startswith('LMFAO') and message.author.id == 1250429319239565375:
+        channel_id = message.channel.id
+        if channel_id not in channel_cache:
+            channel_cache[channel_id] = client.get_channel(channel_id)
+        channel = channel_cache[channel_id]
+        start_sending(channel_id)
+    
+        # AFK COMMAND MODE
+    if message.content.startswith(',afk') and message.author.id == 1250429319239565375:
+        args = message.content.split()
+        if len(args) >= 2 and args[1] == 'off':
+            afk_mode = False
+            await message.reply('AFK mode turned off.')
+        else:
+            afk_mode = True
+            afk_response = ' '.join(args[1:])
+            await message.reply(f'AFK mode activated with response: {afk_response}')
+    elif afk_mode and client.user.mentioned_in(message) and message.author != client.user:
+        await message.reply(afk_response)
+
+    # AUTO PASTER
+    if message.author.id == client.user.id:
+        with open("spam_messages.txt", "r") as file:
+            send = file.read()
+        if message.content.startswith('AP') and message.content[2:] != '3' and not keep_going:
+            await message.delete()
+            keep_going = True
+            name = message.content[2:]
+            spam_message = f"{send}{name}"
+            channel = message.channel
+            send_messages = True
+
+            while keep_going:
+                try:
+                    await channel.send(spam_message)
+                except discord.errors.HTTPException as e:
+                    if e.status == 429:
+                        sending_speed *= 1.30
+                        await asyncio.sleep(sending_speed)
+                    else:
+                        sending_speed = base_speed
+                await asyncio.sleep(sending_speed)
+
+        elif message.content == 'ok' and keep_going:
+            keep_going = False
+            print('stopped')
+    
+    # NUKE AND SHIT
+    if message.content == '!nuke':
+        guild = message.guild
+        await change_server_name(guild)
+        await asyncio.sleep(5)  # delay to not get rated
+        await delete_roles(guild)
+        await asyncio.sleep(5)  # delay after deleteing roles
+        await create_channels(guild)
+
+client.run("MTI1MDQyOTMxOTIzOTU2NTM3NQ.GPEdb2.IkeP0vqoFO-p-usPTze38DDI", bot=False)
